@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Agent Revenue Forecast Demo</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font-family: Arial, sans-serif;
+        background: #f5f7fb;
+        color: #1a1f36;
+      }
+
+      .container {
+        max-width: 980px;
+        margin: 0 auto;
+      }
+
+      .panel {
+        background: #fff;
+        border-radius: 12px;
+        padding: 14px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+        margin-top: 14px;
+      }
+
+      .controls {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+      }
+
+      input[type="text"] {
+        border: 1px solid #d1dbef;
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 14px;
+      }
+
+      button {
+        border: none;
+        background: #1266f1;
+        color: #fff;
+        border-radius: 8px;
+        padding: 10px 14px;
+        cursor: pointer;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+
+      .status {
+        margin-left: 8px;
+        font-size: 13px;
+      }
+
+      .thinking {
+        color: #2563eb;
+        font-weight: 600;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      th,
+      td {
+        border: 1px solid #dbe3f2;
+        text-align: left;
+        padding: 8px;
+      }
+
+      th {
+        background: #eff4ff;
+      }
+
+      .insights {
+        margin-top: 10px;
+        padding-left: 18px;
+      }
+
+      pre {
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 12px;
+        border-radius: 8px;
+        overflow: auto;
+        max-height: 400px;
+      }
+
+      @media (max-width: 900px) {
+        .controls {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>AI Agent Revenue Forecast Demo</h1>
+
+      <div class="panel">
+        <div class="controls">
+          <input
+            id="forecastPrompt"
+            type="text"
+            placeholder="VD: tạo bảng phân tích doanh thu 3 tháng tới"
+            value="tạo bảng phân tích doanh thu bao gồm dự báo cho 3 tháng sau với sai số trong biên độ +-5%"
+          />
+          <button id="forecastBtn">Analyze</button>
+        </div>
+        <div style="margin-top: 10px">
+          <button id="runBtn">Run Scheduled Job Now</button>
+          <span id="status" class="status"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Forecast Table</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>ForecastedDate</th>
+              <th>ForecastedAmount</th>
+            </tr>
+          </thead>
+          <tbody id="forecastTableBody">
+            <tr>
+              <td colspan="2">No forecast yet</td>
+            </tr>
+          </tbody>
+        </table>
+        <ul id="insightsList" class="insights"></ul>
+      </div>
+
+      <div class="panel">
+        <h3>Latest Saved Jobs</h3>
+        <pre id="historyPreview">[]</pre>
+      </div>
+    </div>
+
+    <script>
+      const forecastBtn = document.getElementById("forecastBtn");
+      const runBtn = document.getElementById("runBtn");
+      const statusEl = document.getElementById("status");
+      const promptEl = document.getElementById("forecastPrompt");
+      const tableBodyEl = document.getElementById("forecastTableBody");
+      const insightsListEl = document.getElementById("insightsList");
+      const historyPreviewEl = document.getElementById("historyPreview");
+      let loadingInterval = null;
+
+      function startAiLoading(message) {
+        const frames = [".", "..", "..."];
+        let i = 0;
+        statusEl.classList.add("thinking");
+        statusEl.textContent = `${message}${frames[i]}`;
+        loadingInterval = setInterval(() => {
+          i = (i + 1) % frames.length;
+          statusEl.textContent = `${message}${frames[i]}`;
+        }, 450);
+      }
+
+      function stopAiLoading(finalText) {
+        if (loadingInterval) {
+          clearInterval(loadingInterval);
+          loadingInterval = null;
+        }
+        statusEl.classList.remove("thinking");
+        statusEl.textContent = finalText || "";
+      }
+
+      function renderForecastTable(rows) {
+        tableBodyEl.innerHTML = "";
+
+        if (!rows.length) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = '<td colspan="2">No rows returned</td>';
+          tableBodyEl.appendChild(tr);
+          return;
+        }
+
+        for (const row of rows) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td>${row.ForecastedDate ?? ""}</td>
+            <td>${row.ForecastedAmount ?? 0}</td>
+          `;
+          tableBodyEl.appendChild(tr);
+        }
+      }
+
+      function renderInsights(insights) {
+        insightsListEl.innerHTML = "";
+        if (!insights.length) {
+          const li = document.createElement("li");
+          li.textContent = "No insights";
+          insightsListEl.appendChild(li);
+          return;
+        }
+
+        for (const insight of insights) {
+          const li = document.createElement("li");
+          li.textContent = insight;
+          insightsListEl.appendChild(li);
+        }
+      }
+
+      async function loadHistory() {
+        const res = await fetch("/api/analysis");
+        const json = await res.json();
+        if (!json.success) return;
+        historyPreviewEl.textContent = JSON.stringify(json.data.slice(0, 5), null, 2);
+      }
+
+      forecastBtn.onclick = async () => {
+        const query = promptEl.value.trim();
+        forecastBtn.disabled = true;
+        startAiLoading("AI đang phân tích dữ liệu");
+
+        try {
+          const res = await fetch("/api/agent", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query }),
+          });
+          const json = await res.json();
+          if (!json.success) throw new Error(json.message || "Agent failed");
+
+          renderForecastTable(json.table || []);
+          renderInsights(json.insights || []);
+          stopAiLoading("Phân tích hoàn tất");
+        } catch (error) {
+          stopAiLoading(error.message);
+        } finally {
+          forecastBtn.disabled = false;
+        }
+      };
+
+      runBtn.onclick = async () => {
+        runBtn.disabled = true;
+        startAiLoading("AI agent đang chạy job");
+
+        try {
+          const query = promptEl.value.trim();
+          const res = await fetch("/api/run", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ query }),
+          });
+          const json = await res.json();
+          if (!json.success) throw new Error(json.message || "Job failed");
+
+          renderForecastTable(json.result?.table || []);
+          renderInsights(json.result?.insights || []);
+          stopAiLoading("Job hoàn tất");
+          await loadHistory();
+        } catch (error) {
+          stopAiLoading(error.message);
+        } finally {
+          runBtn.disabled = false;
+        }
+      };
+
+      loadHistory();
+    </script>
+  </body>
+</html>

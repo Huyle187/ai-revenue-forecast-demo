@@ -1,0 +1,25 @@
+{
+  "name": "construction-ai-scheduler-demo",
+  "version": "1.0.0",
+  "description": "Demo Node.js project for scheduled construction data analysis with OpenAI, SQLite, JSON files, and optional Telegram notifications.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "keywords": [
+    "nodejs",
+    "express",
+    "sqlite",
+    "openai",
+    "cron",
+    "demo"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.8.2",
+    "dotenv": "^16.5.0",
+    "express": "^4.21.2",
+    "node-cron": "^3.0.3",
+    "sqlite3": "^5.1.7"
+  }
+}
